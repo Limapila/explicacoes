@@ -70,7 +70,7 @@ export function lerCopia(texto) {
   const temas = v => (Array.isArray(v) ? v : []).map(id);
   ok(o && o.versao === 1 && [o.alunas, o.aulas, o.pagamentos].every(Array.isArray), 'não é uma cópia desta aplicação');
   const e = VAZIO();
-  e.alunas = o.alunas.map(a => ({ id: id(a.id), nome: txt(a.nome), programa: ['10', '11', '12'].includes(a.programa) ? a.programa : '',
+  e.alunas = o.alunas.map(a => ({ id: id(a.id), nome: txt(a.nome), programa: ['10', '11', '12', 'sec'].includes(a.programa) ? a.programa : '',
     preco: int(a.preco, 0, 1e8), notas: txt(a.notas), arquivada: a.arquivada === true, temas: temas(a.temas),
     horario: (a.horario || []).map(h => ({ id: id(h.id), dia: int(h.dia, 0, 6), hora: hora(h.hora), dur: int(h.dur, 5, 600),
       desde: data(h.desde), ate: h.ate ? data(h.ate) : null })) }));

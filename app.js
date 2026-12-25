@@ -2,6 +2,10 @@
 import { PROGRAMA } from './programa.js';
 import * as D from './dados.js';
 
+// 'sec' junta os três anos. Os tópicos têm os mesmos id, por isso mudar de programa não perde a matéria dada.
+PROGRAMA.sec = ['10', '11', '12'].flatMap(ano => PROGRAMA[ano].map(t => ({ ...t, nome: `${ano}.º · ${t.nome}` })));
+const NOME_PROGRAMA = { 10: '10.º ano', 11: '11.º ano', 12: '12.º ano', sec: 'Mat. do secundário' };
+
 const CHAVE = 'explicacoes';
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const ESTADOS = { marcada: 'Marcada', dada: 'Dada', falta: 'Faltou', cancelada: 'Cancelada' };
@@ -97,7 +101,7 @@ const ecras = {
     if (vista.aluna && aluna(vista.aluna)) return ficha(aluna(vista.aluna));
     const arq = e.alunas.filter(a => a.arquivada);
     const linha = a => `<button class="linha" data-a="verAluna" data-id="${a.id}"><span class="meio"><b>${esc(a.nome)}</b>
-      <span class="suave">${a.programa ? a.programa + '.º ano · ' : ''}${D.euros(a.preco)}/h</span></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button>`;
+      <span class="suave">${a.programa ? NOME_PROGRAMA[a.programa] + ' · ' : ''}${D.euros(a.preco)}/h</span></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button>`;
     return `<div class="topo"><h1>Alunas</h1><button class="b p" data-a="editarAluna">Criar</button></div>
       ${ativas().length ? `<div class="cartao">${ativas().map(linha).join('')}</div>` : '<div class="cartao pad suave">Ainda não há alunas.</div>'}
       ${arq.length ? `<h2>Arquivadas</h2><div class="cartao">${arq.map(linha).join('')}</div>` : ''}`;
@@ -122,7 +126,7 @@ function ficha(a) {
   const pags = e.pagamentos.filter(p => p.alunaId === a.id).sort((x, y) => y.data.localeCompare(x.data));
   const hor = a.horario.filter(h => !h.ate || h.ate >= hoje());
   return `<button class="b" data-a="ir" data-v="alunas">‹ Alunas</button>
-    <div class="topo" style="margin-top:12px"><div><h1>${esc(a.nome)}</h1><span class="suave">${a.programa ? a.programa + '.º ano · ' : ''}${D.euros(a.preco)}/h</span></div><button class="b" data-a="editarAluna" data-id="${a.id}">Editar</button></div>
+    <div class="topo" style="margin-top:12px"><div><h1>${esc(a.nome)}</h1><span class="suave">${a.programa ? NOME_PROGRAMA[a.programa] + ' · ' : ''}${D.euros(a.preco)}/h</span></div><button class="b" data-a="editarAluna" data-id="${a.id}">Editar</button></div>
     ${a.notas ? `<div class="nota" style="white-space:pre-wrap">${esc(a.notas)}</div>` : ''}
     <div class="cartao"><button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>Registar pagamento</b></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button></div>
     <h2>Horário semanal</h2><div class="cartao">${hor.map(h => `<div class="linha"><span class="hora">${h.hora}</span><span class="meio"><b>${DIAS[h.dia]}</b><span class="suave">${h.dur} min${h.desde > hoje() ? ' · desde ' + dataCurta(h.desde) : ''}</span></span><button class="b m" data-a="tirarHorario" data-id="${h.id}" data-aluna="${a.id}">Terminar</button></div>`).join('')}
@@ -174,7 +178,7 @@ const duracao = v => Number.isInteger(v) && v >= 5 && v <= 600;
 
 function formAluna(a) {
   abrir(a ? 'Editar aluna' : 'Criar aluna', campo('Nome', `<input name="nome" autocomplete="off" value="${esc(a?.nome || '')}">`)
-    + `<div class="dois">${campo('Programa', escolha('programa', [['10', 'Mat. A 10.º'], ['11', 'Mat. A 11.º'], ['12', 'Mat. A 12.º'], ['', 'Outro']], a ? a.programa : '12'))}${campo('Preço por hora (€)', dinheiro('preco', a ? euroTxt(a.preco) : ''))}</div>`
+    + `<div class="dois">${campo('Programa', escolha('programa', [['10', 'Mat. A 10.º'], ['11', 'Mat. A 11.º'], ['12', 'Mat. A 12.º'], ['sec', 'Matemática do secundário (10.º ao 12.º)'], ['', 'Outro']], a ? a.programa : '12'))}${campo('Preço por hora (€)', dinheiro('preco', a ? euroTxt(a.preco) : ''))}</div>`
     + (a ? '<p class="suave">Um preço novo só conta para aulas ainda por registar.</p>' : '')
     + campo('Notas', `<textarea name="notas">${esc(a?.notas || '')}</textarea>`),
   f => {

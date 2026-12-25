@@ -1,5 +1,5 @@
 // Permite abrir a aplicação sem internet: tenta a rede e, se falhar ou demorar, usa a cópia guardada.
-const CACHE = 'explicacoes-v1';
+const CACHE = 'explicacoes-v2';
 const FICHEIROS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'programa.js',
   'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 
@@ -17,7 +17,7 @@ self.addEventListener('activate', e => {
 
 async function responder(pedido) {
   const cache = await caches.open(CACHE);
-  const rede = fetch(pedido).then(r => {
+  const rede = fetch(pedido, { cache: 'no-cache' }).then(r => {
     if (r.ok) cache.put(pedido, r.clone());
     return r;
   });
