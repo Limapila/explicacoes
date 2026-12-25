@@ -7,7 +7,7 @@ import * as G from './google.js';
 PROGRAMA.sec = ['10', '11', '12'].flatMap(ano => PROGRAMA[ano].map(t => ({ ...t, nome: `${ano}.º · ${t.nome}` })));
 const NOME_PROGRAMA = { 10: '10.º ano', 11: '11.º ano', 12: '12.º ano', sec: 'Mat. do secundário' };
 
-const VERSAO = 7; // igual à do sw.js
+const VERSAO = 8; // igual à do sw.js
 const CHAVE = 'explicacoes', RASCUNHO = 'explicacoes-rascunho';
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const ESTADOS = { marcada: 'Marcada', dada: 'Dada', falta: 'Faltou', cancelada: 'Cancelada' };
