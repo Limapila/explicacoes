@@ -7,6 +7,7 @@ import * as G from './google.js';
 PROGRAMA.sec = ['10', '11', '12'].flatMap(ano => PROGRAMA[ano].map(t => ({ ...t, nome: `${ano}.º · ${t.nome}` })));
 const NOME_PROGRAMA = { 10: '10.º ano', 11: '11.º ano', 12: '12.º ano', sec: 'Mat. do secundário' };
 
+const VERSAO = 6; // igual à do sw.js
 const CHAVE = 'explicacoes', RASCUNHO = 'explicacoes-rascunho';
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const ESTADOS = { marcada: 'Marcada', dada: 'Dada', falta: 'Faltou', cancelada: 'Cancelada' };
@@ -100,7 +101,6 @@ const ecras = {
     ${bloqueado ? '<div class="nota">Os dados guardados não puderam ser lidos. Não foram apagados. Em "Definições", repõe uma cópia de segurança.</div>' : ''}
     ${!e.alunas.length ? `<div class="cartao pad"><p>Começa por criar uma aluna, com o preço por hora e o horário semanal.</p><button class="b p larga" data-a="editarAluna">Criar aluna</button></div>`
       : `${dia.length ? listaAulas(dia) : '<div class="cartao pad suave">Sem aulas hoje.</div>'}
-      <button class="b p larga" data-a="aula">Marcar aula</button>
       ${conf.length ? `<h2>Por confirmar de outros dias</h2>${listaAulas(conf, true)}` : ''}
       ${prox.length ? `<h2>A seguir</h2>${listaAulas(prox, true)}` : ''}
       ${divida ? `<h2>Pagamentos</h2><div class="cartao"><button class="linha" data-a="ir" data-v="pagamentos"><span class="meio">Total por receber</span><span class="valor mau">${D.euros(divida)}</span></button></div>` : ''}`}
@@ -108,7 +108,7 @@ const ecras = {
     ${G.google.erro ? `<div class="nota"><b>Google Calendar</b><p>${esc(G.google.erro)}</p></div>` : ''}`;
   },
   horario() {
-    const cimo = `<div class="topo"><h1>Horário</h1>${ativas().length ? '<button class="b p" data-a="aula">Marcar</button>' : ''}</div>
+    const cimo = `<div class="topo"><h1>Horário</h1></div>
       <div class="modos">${[['mes', 'Mês'], ['semana', 'Semana']].map(([k, t]) => `<button data-a="modo" data-v="${k}" aria-pressed="${vista.modo === k}">${t}</button>`).join('')}</div>`;
     if (vista.modo === 'mes') return cimo + horarioMes();
     const s = vista.semana, fim = D.maisDias(s, 6), todas = D.aulasEntre(e, s, fim);
@@ -118,7 +118,7 @@ const ecras = {
     for (let i = 0; i < 7; i++) {
       const d = D.maisDias(s, i), l = todas.filter(a => a.data === d);
       r += `<div class="dia ${d === hoje() ? 'hoje' : ''}"><span>${DIAS[D.deIso(d).getDay()]}${d === hoje() ? ' (hoje)' : ''}</span><span class="suave">${dataCurta(d)}</span></div>
-        ${l.length ? listaAulas(l) : '<div class="suave" style="padding:0 2px">Sem aulas</div>'}`;
+        ${l.length ? listaAulas(l) : '<div class="suave" style="padding:0 4px">Sem aulas</div>'}`;
     }
     return r;
   },
@@ -127,7 +127,7 @@ const ecras = {
     const arq = e.alunas.filter(a => a.arquivada);
     const linha = a => `<button class="linha" data-a="verAluna" data-id="${a.id}"><span class="meio"><b>${esc(a.nome)}</b>
       <span class="suave">${a.programa ? NOME_PROGRAMA[a.programa] + ' · ' : ''}${D.euros(a.preco)}/h</span></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button>`;
-    return `<div class="topo"><h1>Alunas</h1><button class="b p" data-a="editarAluna">Criar</button></div>
+    return `<div class="topo"><h1>Alunas</h1></div>
       ${ativas().length ? `<div class="cartao">${ativas().map(linha).join('')}</div>` : '<div class="cartao pad suave">Ainda não há alunas.</div>'}
       ${arq.length ? `<h2>Arquivadas</h2><div class="cartao">${arq.map(linha).join('')}</div>` : ''}`;
   },
@@ -135,9 +135,9 @@ const ecras = {
     const m = vista.mes, noMes = l => l.filter(x => x.data.startsWith(m));
     const pags = noMes(e.pagamentos).sort((a, b) => b.data.localeCompare(a.data));
     const s = e.alunas.map(a => [a, D.saldo(e, a.id)]), dev = s.filter(x => x[1] < 0).sort((a, b) => a[1] - b[1]);
-    return `<div class="topo"><h1>Pagamentos</h1>${e.alunas.length ? '<button class="b p" data-a="pagamento">Registar</button>' : ''}</div>
+    return `<div class="topo"><h1>Pagamentos</h1></div>
       <h2>Por receber: ${D.euros(-dev.reduce((t, x) => t + x[1], 0))}</h2>
-      <div class="cartao">${dev.length ? dev.map(([a, v]) => `<button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>${esc(a.nome)}</b><span class="suave">${textoPorPagar(a)}</span></span><span class="valor mau">${D.euros(-v)}</span>${seta(1)}</button>`).join('') : '<div class="pad suave" style="padding:14px">Está tudo em dia.</div>'}</div>
+      <div class="cartao">${dev.length ? dev.map(([a, v]) => `<button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>${esc(a.nome)}</b><span class="suave">${textoPorPagar(a)}</span></span><span class="valor mau">${D.euros(-v)}</span>${seta(1)}</button>`).join('') : '<div class="suave" style="padding:16px 0">Está tudo em dia.</div>'}</div>
       <div class="topo" style="margin-top:26px"><button class="b" data-a="mes" data-v="-1" aria-label="Mês anterior">${seta(-1)}</button><b>${D.deIso(m + '-01').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })}</b><button class="b" data-a="mes" data-v="1" aria-label="Mês seguinte">${seta(1)}</button></div>
       <div class="nums"><div class="cartao"><span class="suave">Recebido</span><b>${D.euros(D.soma(pags))}</b><span class="suave">pagamentos feitos no mês</span></div>
       <div class="cartao"><span class="suave">Valor das aulas</span><b>${D.euros(D.soma(noMes(e.aulas).filter(D.cobrada)))}</b><span class="suave">aulas dadas e faltas cobradas</span></div></div>
@@ -203,6 +203,12 @@ function desenhar(topo) {
     const s = b.dataset.v === vista.nome; b.classList.toggle('ativo', s); s ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   });
   $('#ecra').innerHTML = ecras[vista.nome]();
+  // O botão "+" cria o que faz sentido em cada separador; na ficha, marca uma aula dessa aluna.
+  const naFicha = vista.nome === 'alunas' && aluna(vista.aluna);
+  const [acao, rotulo] = vista.nome === 'pagamentos' ? [e.alunas.length && 'pagamento', 'Registar pagamento']
+    : vista.nome === 'alunas' && !naFicha ? ['editarAluna', 'Criar aluna']
+    : [naFicha ? !naFicha.arquivada && 'aula' : ativas().length && 'aula', 'Marcar aula'];
+  $('#mais').hidden = !acao; $('#mais').dataset.a = acao || ''; $('#mais').setAttribute('aria-label', rotulo);
   if (topo) scrollTo(0, 0);
   else if (chave && !$('dialog[open]')) $('#ecra').querySelector(chave)?.focus({ preventScroll: true });
 }
@@ -342,7 +348,8 @@ function encontrarAula(chave) {
 }
 
 function formAula(chave) {
-  const nova = !chave, a = nova ? { id: null, alunaId: ativas()[0].id, data: vista.nome !== 'horario' ? hoje() : vista.modo === 'mes' ? vista.dia : vista.semana > hoje() ? vista.semana : hoje(), hora: '17:00', dur: 60, estado: 'marcada', cobrar: false, valor: D.precoAula(ativas()[0], 60), temas: [], sumario: '', tpc: '', horarioId: null, horarioData: null } : encontrarAula(chave);
+  const nova = !chave, daFicha = vista.nome === 'alunas' && ativas().find(x => x.id === vista.aluna), primeira = daFicha || ativas()[0];
+  const a = nova ? { id: null, alunaId: primeira.id, data: vista.nome !== 'horario' ? hoje() : vista.modo === 'mes' ? vista.dia : vista.semana > hoje() ? vista.semana : hoje(), hora: '17:00', dur: 60, estado: 'marcada', cobrar: false, valor: D.precoAula(primeira, 60), temas: [], sumario: '', tpc: '', horarioId: null, horarioData: null } : encontrarAula(chave);
   if (!a) return;
   const pag = a.id && e.pagamentos.find(p => p.aulaId === a.id);
   const estado = a.estado === 'marcada' && D.passou(a, new Date()) && !nova ? 'dada' : a.estado;
@@ -456,7 +463,8 @@ function formDefinicoes() {
     <p class="suave">${e.ultimaCopia ? 'Última cópia: ' + dataCurta(e.ultimaCopia) : 'Ainda não fizeste nenhuma cópia.'}</p>
     <button type="button" class="b p larga" data-a="exportar">Guardar cópia</button>
     <button type="button" class="b larga" data-a="importar">Repor uma cópia</button>
-    <p class="suave">A cópia não está cifrada: tem nomes, notas e pagamentos.</p>`, () => {});
+    <p class="suave">A cópia não está cifrada: tem nomes, notas e pagamentos.</p>
+    <p class="suave">Versão ${VERSAO}</p>`, () => {});
   $('#folha .acoes .p').remove();
   $('#folha form').onsubmit = ev => ev.preventDefault();
 }
@@ -535,11 +543,18 @@ const acoes = {
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a](b); });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.d && vista.abertos) d.open ? vista.abertos.add(d.dataset.d) : vista.abertos.delete(d.dataset.d); }, true);
 // Ao voltar à aplicação noutro dia ou hora, o ecrã atualiza-se.
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (!$('#folha').open) desenhar(); G.agendar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (!$('#folha').open) desenhar(); G.agendar(); registo?.update().catch(() => {}); recarregar(); });
 
 G.iniciar(() => bloqueado ? null : e, () => { const x = $('#estado-google'); if (x) x.innerHTML = estadoGoogle(); else if (!$('#folha').open && vista.nome === 'hoje') desenhar(); });
 desenhar();
 retomar();
 G.agendar();
 navigator.storage?.persist?.();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Versão nova: ao voltar à aplicação, procura-a e recarrega, mas nunca a meio de um formulário ou com um "Anular" à vista.
+var registo, haNova = false;
+function recarregar() { if (haNova && !$('dialog[open]') && !$('#aviso').classList.contains('ver')) location.reload(); }
+if ('serviceWorker' in navigator) {
+  const jaTinha = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { haNova = jaTinha; recarregar(); });
+  navigator.serviceWorker.register('sw.js').then(r => { registo = r; }).catch(() => {});
+}
