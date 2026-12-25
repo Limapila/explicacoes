@@ -7,7 +7,7 @@ import * as G from './google.js';
 PROGRAMA.sec = ['10', '11', '12'].flatMap(ano => PROGRAMA[ano].map(t => ({ ...t, nome: `${ano}.º · ${t.nome}` })));
 const NOME_PROGRAMA = { 10: '10.º ano', 11: '11.º ano', 12: '12.º ano', sec: 'Mat. do secundário' };
 
-const VERSAO = 6; // igual à do sw.js
+const VERSAO = 7; // igual à do sw.js
 const CHAVE = 'explicacoes', RASCUNHO = 'explicacoes-rascunho';
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const ESTADOS = { marcada: 'Marcada', dada: 'Dada', falta: 'Faltou', cancelada: 'Cancelada' };
@@ -19,7 +19,7 @@ const dataCurta = s => D.deIso(s).toLocaleDateString('pt-PT', { day: 'numeric', 
 const diaLongo = s => D.deIso(s).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
 
 let e = D.VAZIO(), bloqueado = false;
-let vista = { nome: 'hoje', semana: D.segunda(hoje()), mes: hoje().slice(0, 7), aluna: null,
+let vista = { nome: 'hoje', semana: D.segunda(hoje()), mes: hoje().slice(0, 7), aluna: null, abertos: new Set(),
   modo: localStorage.getItem('explicacoes-vista') === 'semana' ? 'semana' : 'mes', dia: hoje() };
 
 // ---------- Guardar e carregar ----------
@@ -53,8 +53,9 @@ function avisar(t, botoes = []) {
 function comAnular(fazer) {
   const antes = JSON.stringify(e);
   fazer();
-  return ['Anular', () => { e = JSON.parse(antes); if (guardar()) avisar('Anulado.'); desenhar(); }];
+  return botaoAnular(antes);
 }
+const botaoAnular = antes => ['Anular', () => { e = JSON.parse(antes); if (guardar()) avisar('Anulado.'); desenhar(); }];
 function perguntar(texto, botao, perigo = true) {
   const d = $('#pergunta');
   d.innerHTML = `<p id="texto-pergunta">${esc(texto)}</p><form method="dialog" class="acoes"><button class="b" value="nao">Voltar</button>
@@ -82,6 +83,14 @@ function listaAulas(l, comData) {
   const choca = a => a.estado !== 'cancelada' && vivas.some(b => b !== a && b.data === a.data && D.minutos(a.hora) < D.minutos(b.hora) + b.dur && D.minutos(b.hora) < D.minutos(a.hora) + a.dur);
   return `<div class="cartao">${l.map(a => linhaAula(a, comData, choca(a))).join('')}</div>`;
 }
+const mesLongo = m => D.deIso(m + '-01').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+function quando(d) {
+  const n = Math.round((D.deIso(d) - D.deIso(hoje())) / 864e5);
+  return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n > 1 ? `daqui a ${n} dias` : '';
+}
+// Testes fora da ficha: o toque abre a ficha da aluna.
+const listaTestes = l => `<div class="cartao">${l.map(t => `<button class="linha" data-a="verAluna" data-id="${t.alunaId}"><span class="meio"><b>Teste de ${esc(aluna(t.alunaId).nome)}</b>
+  <span class="suave">${[t.nome && esc(t.nome), dataCurta(t.data), quando(t.data)].filter(Boolean).join(' · ')}</span></span>${seta(1)}</button>`).join('')}</div>`;
 const linhaPag = p => `<button class="linha" data-a="pagamento" data-id="${p.id}"><span class="meio"><b>${esc(aluna(p.alunaId).nome)}</b>
   <span class="suave">${dataCurta(p.data)}${p.metodo ? ' · ' + esc(p.metodo) : ''}</span></span><span class="valor bom">+${D.euros(p.valor)}</span></button>`;
 function textoPorPagar(a) {
@@ -96,19 +105,21 @@ const ecras = {
     const h = hoje(), todas = D.porConfirmar(e, new Date()), conf = todas.filter(a => a.data < h), dia = D.aulasEntre(e, h, h);
     const divida = e.alunas.reduce((s, a) => s + Math.max(0, -D.saldo(e, a.id)), 0);
     const velha = e.alunas.length && (!e.ultimaCopia || e.ultimaCopia < D.maisDias(h, -14));
+    const testes = D.testesEntre(e, h, D.maisDias(h, 14));
     const prox = D.aulasEntre(e, D.maisDias(h, 1), D.maisDias(h, 7)).filter(a => a.estado === 'marcada').slice(0, 3);
     return `<div class="topo"><div><h1>Hoje</h1><span class="suave">${diaLongo(h)}</span>${todas.length ? `<br><span class="suave">${todas.length} por confirmar</span>` : ''}</div><button class="b" data-a="definicoes">Definições</button></div>
     ${bloqueado ? '<div class="nota">Os dados guardados não puderam ser lidos. Não foram apagados. Em "Definições", repõe uma cópia de segurança.</div>' : ''}
     ${!e.alunas.length ? `<div class="cartao pad"><p>Começa por criar uma aluna, com o preço por hora e o horário semanal.</p><button class="b p larga" data-a="editarAluna">Criar aluna</button></div>`
       : `${dia.length ? listaAulas(dia) : '<div class="cartao pad suave">Sem aulas hoje.</div>'}
       ${conf.length ? `<h2>Por confirmar de outros dias</h2>${listaAulas(conf, true)}` : ''}
+      ${testes.length ? `<h2>Testes</h2>${listaTestes(testes)}` : ''}
       ${prox.length ? `<h2>A seguir</h2>${listaAulas(prox, true)}` : ''}
       ${divida ? `<h2>Pagamentos</h2><div class="cartao"><button class="linha" data-a="ir" data-v="pagamentos"><span class="meio">Total por receber</span><span class="valor mau">${D.euros(divida)}</span></button></div>` : ''}`}
     ${velha ? `<div class="nota">${e.ultimaCopia ? 'A última cópia de segurança tem mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança.'} Vai a "Definições".</div>` : ''}
     ${G.google.erro ? `<div class="nota"><b>Google Calendar</b><p>${esc(G.google.erro)}</p></div>` : ''}`;
   },
   horario() {
-    const cimo = `<div class="topo"><h1>Horário</h1></div>
+    const cimo = `<div class="topo"><h1>Horário</h1>${ativas().length ? '<button class="b" data-a="ferias">Férias</button>' : ''}</div>
       <div class="modos">${[['mes', 'Mês'], ['semana', 'Semana']].map(([k, t]) => `<button data-a="modo" data-v="${k}" aria-pressed="${vista.modo === k}">${t}</button>`).join('')}</div>`;
     if (vista.modo === 'mes') return cimo + horarioMes();
     const s = vista.semana, fim = D.maisDias(s, 6), todas = D.aulasEntre(e, s, fim);
@@ -116,9 +127,9 @@ const ecras = {
       <div class="topo"><button class="b" data-a="semana" data-v="-7" aria-label="Semana anterior">${seta(-1)}</button>
       <button class="b" data-a="semana" data-v="0">${dataCurta(s)} a ${dataCurta(fim)}</button><button class="b" data-a="semana" data-v="7" aria-label="Semana seguinte">${seta(1)}</button></div>`;
     for (let i = 0; i < 7; i++) {
-      const d = D.maisDias(s, i), l = todas.filter(a => a.data === d);
+      const d = D.maisDias(s, i), l = todas.filter(a => a.data === d), t = D.testesEntre(e, d, d);
       r += `<div class="dia ${d === hoje() ? 'hoje' : ''}"><span>${DIAS[D.deIso(d).getDay()]}${d === hoje() ? ' (hoje)' : ''}</span><span class="suave">${dataCurta(d)}</span></div>
-        ${l.length ? listaAulas(l) : '<div class="suave" style="padding:0 4px">Sem aulas</div>'}`;
+        ${t.length ? listaTestes(t) : ''}${l.length ? listaAulas(l) : t.length ? '' : '<div class="suave" style="padding:0 4px">Sem aulas</div>'}`;
     }
     return r;
   },
@@ -138,12 +149,22 @@ const ecras = {
     return `<div class="topo"><h1>Pagamentos</h1></div>
       <h2>Por receber: ${D.euros(-dev.reduce((t, x) => t + x[1], 0))}</h2>
       <div class="cartao">${dev.length ? dev.map(([a, v]) => `<button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>${esc(a.nome)}</b><span class="suave">${textoPorPagar(a)}</span></span><span class="valor mau">${D.euros(-v)}</span>${seta(1)}</button>`).join('') : '<div class="suave" style="padding:16px 0">Está tudo em dia.</div>'}</div>
-      <div class="topo" style="margin-top:26px"><button class="b" data-a="mes" data-v="-1" aria-label="Mês anterior">${seta(-1)}</button><b>${D.deIso(m + '-01').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })}</b><button class="b" data-a="mes" data-v="1" aria-label="Mês seguinte">${seta(1)}</button></div>
+      <div class="topo" style="margin-top:26px"><button class="b" data-a="mes" data-v="-1" aria-label="Mês anterior">${seta(-1)}</button><b>${mesLongo(m)}</b><button class="b" data-a="mes" data-v="1" aria-label="Mês seguinte">${seta(1)}</button></div>
       <div class="nums"><div class="cartao"><span class="suave">Recebido</span><b>${D.euros(D.soma(pags))}</b><span class="suave">pagamentos feitos no mês</span></div>
       <div class="cartao"><span class="suave">Valor das aulas</span><b>${D.euros(D.soma(noMes(e.aulas).filter(D.cobrada)))}</b><span class="suave">aulas dadas e faltas cobradas</span></div></div>
+      ${ganhosDoAno(m)}
       ${pags.length ? `<h2>Pagamentos do mês</h2><div class="cartao">${pags.map(linhaPag).join('')}</div>` : ''}`;
   },
 };
+
+// Total recebido em cada mês do ano letivo. Os meses por vir só aparecem se já tiverem pagamentos.
+function ganhosDoAno(mes) {
+  const ano = D.anoLetivo(mes), de = m => D.soma(e.pagamentos.filter(p => p.data.startsWith(m)));
+  const linhas = ano.meses.map(m => [m, de(m)]).filter(([m, v]) => v || m <= hoje().slice(0, 7));
+  if (!linhas.length) return '';
+  return `<div class="cartao ano"><details data-d="ano" ${vista.abertos.has('ano') ? 'open' : ''}><summary><span>Ano letivo ${ano.nome}</span><span class="valor">${D.euros(D.soma(linhas.map(([, valor]) => ({ valor }))))}</span></summary>
+    <div>${linhas.map(([m, v]) => `<button class="linha" data-a="irMes" data-v="${m}" ${m === mes ? 'aria-current="true"' : ''}><span class="meio">${mesLongo(m)}</span><span class="valor">${D.euros(v)}</span></button>`).join('')}</div></details></div>`;
+}
 
 // Vista mensal: grelha com as aulas de cada dia e, por baixo, a lista do dia escolhido.
 const CORES = ['#1f5b7e', '#8a3f7a', '#2f6f45', '#9a4a1c', '#5a4aa0', '#9a2f3f', '#24686c', '#6b5a1a'];
@@ -157,36 +178,41 @@ function horarioMes() {
   const mes = vista.dia.slice(0, 7), dias = D.grelhaMes(mes), porDia = {};
   for (const a of D.aulasEntre(e, dias[0], dias.at(-1))) (porDia[a.data] ||= []).push(a);
   const celula = d => {
-    const l = (porDia[d] || []).filter(a => a.estado !== 'cancelada'), max = l.length > 3 ? 2 : 3;
+    const l = (porDia[d] || []).filter(a => a.estado !== 'cancelada'), t = D.testesEntre(e, d, d), cabem = 3 - Math.min(t.length, 1), max = l.length > cabem ? cabem - 1 : cabem;
     const classes = [d.slice(0, 7) !== mes && 'fora', d === hoje() && 'hoje', d === vista.dia && 'escolhido'].filter(Boolean).join(' ');
     const agora = new Date(), est = a => a.estado === 'marcada' && D.passou(a, agora) ? 'conf' : a.estado, nc = l.filter(a => est(a) === 'conf').length;
-    return `<button class="${classes}" data-a="dia" data-v="${d}" aria-label="${diaLongo(d)}, ${l.length === 1 ? '1 aula' : l.length + ' aulas'}${nc ? `, ${nc} por confirmar` : ''}" aria-pressed="${d === vista.dia}"><i>${Number(d.slice(8))}</i>
+    return `<button class="${classes}" data-a="dia" data-v="${d}" aria-label="${diaLongo(d)}, ${l.length === 1 ? '1 aula' : l.length + ' aulas'}${nc ? `, ${nc} por confirmar` : ''}${t.map(x => `, teste de ${esc(aluna(x.alunaId).nome)}`).join('')}" aria-pressed="${d === vista.dia}"><i>${Number(d.slice(8))}</i>${t.length ? `<span class="teste">${t.length > 1 ? t.length + ' testes' : 'Teste'}</span>` : ''}
       ${l.slice(0, max).map(a => `<span class="${est(a)}" style="--c:${corAluna(a.alunaId)}">${esc(nomeCurto(a.alunaId))}</span>`).join('')}${l.length > max ? `<em>+${l.length - max}</em>` : ''}</button>`;
   };
-  const doDia = porDia[vista.dia] || [];
+  const doDia = porDia[vista.dia] || [], testesDia = D.testesEntre(e, vista.dia, vista.dia);
   return `<div class="topo"><button class="b" data-a="mudarMes" data-v="-1" aria-label="Mês anterior">${seta(-1)}</button>
-    <button class="b" data-a="mudarMes" data-v="0" aria-label="Voltar a hoje">${D.deIso(mes + '-01').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })}</button>
+    <button class="b" data-a="mudarMes" data-v="0" aria-label="Voltar a hoje">${mesLongo(mes)}</button>
     <button class="b" data-a="mudarMes" data-v="1" aria-label="Mês seguinte">${seta(1)}</button></div>
     <div class="mes"><div class="cab" aria-hidden="true">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}</div>${dias.map(celula).join('')}</div>
-    <div class="legenda" aria-hidden="true"><span class="dada">Dada</span><span class="marcada">Marcada</span><span class="conf">Por confirmar</span><span class="falta">Faltou</span></div>
+    <div class="legenda" aria-hidden="true"><span class="dada">Dada</span><span class="marcada">Marcada</span><span class="conf">Por confirmar</span><span class="falta">Faltou</span><span class="teste">Teste</span></div>
     <div class="dia ${vista.dia === hoje() ? 'hoje' : ''}"><span>${diaLongo(vista.dia)}</span></div>
-    ${doDia.length ? listaAulas(doDia) : '<div class="cartao pad suave">Sem aulas neste dia.</div>'}`;
+    ${testesDia.length ? listaTestes(testesDia) : ''}${doDia.length ? listaAulas(doDia) : testesDia.length ? '' : '<div class="cartao pad suave">Sem aulas neste dia.</div>'}`;
 }
 
 function ficha(a) {
   const dada = D.materiaDada(e, a), itens = itensDe(a.programa), n = itens.filter(i => i.id in dada).length;
   const aulas = e.aulas.filter(x => x.alunaId === a.id && x.estado !== 'marcada').sort((x, y) => (y.data + y.hora).localeCompare(x.data + x.hora)).map(x => ({ ...x, chave: x.id }));
   const pags = e.pagamentos.filter(p => p.alunaId === a.id).sort((x, y) => y.data.localeCompare(x.data));
+  // Primeiro os testes que aí vêm, por ordem; depois os já feitos, do mais recente para trás.
+  const futuro = t => t.data >= hoje(), testes = [...a.testes].sort((x, y) => futuro(y) - futuro(x) || (futuro(x) ? 1 : -1) * x.data.localeCompare(y.data));
   const hor = a.horario.filter(h => !h.ate || h.ate >= hoje());
   return `<button class="b" data-a="ir" data-v="alunas">${seta(-1)}Alunas</button>
     <div class="topo" style="margin-top:12px"><div><h1>${esc(a.nome)}</h1><span class="suave">${a.programa ? NOME_PROGRAMA[a.programa] + ' · ' : ''}${D.euros(a.preco)}/h</span></div><button class="b" data-a="editarAluna" data-id="${a.id}">Editar</button></div>
     ${a.notas ? `<div class="info" style="white-space:pre-wrap">${esc(a.notas)}</div>` : ''}
-    <div class="cartao"><button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>Registar pagamento</b></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button></div>
+    <div class="cartao"><button class="linha" data-a="pagamento" data-aluna="${a.id}"><span class="meio"><b>Registar pagamento</b></span><span class="valor">${textoSaldo(D.saldo(e, a.id))}</span></button>
+    ${D.porPagar(e, a.id).n ? `<button class="linha" data-a="resumo" data-aluna="${a.id}"><span class="meio"><b>Enviar resumo das aulas por pagar</b></span>${seta(1)}</button>` : ''}</div>
+    <h2>Testes</h2><div class="cartao">${testes.map(t => `<button class="linha" data-a="teste" data-id="${t.id}" data-aluna="${a.id}"><span class="meio"><b>${esc(t.nome) || 'Teste'}</b><span class="suave">${[dataCurta(t.data), quando(t.data)].filter(Boolean).join(' · ')}</span></span>${seta(1)}</button>`).join('')}
+    <button class="linha" data-a="teste" data-aluna="${a.id}"><b style="color:var(--cor)">Acrescentar teste</b></button></div>
     <h2>Horário semanal</h2><div class="cartao">${hor.map(h => `<button class="linha" data-a="porHorario" data-id="${h.id}" data-aluna="${a.id}"><span class="hora">${h.hora}</span><span class="meio"><b>${DIAS[h.dia]}</b><span class="suave">${h.dur} min${h.desde > hoje() ? ' · desde ' + dataCurta(h.desde) : ''}</span></span>${seta(1)}</button>`).join('')}
     ${a.arquivada ? '<div class="linha suave">Aluna arquivada.</div>' : `<button class="linha" data-a="porHorario" data-aluna="${a.id}"><b style="color:var(--cor)">Acrescentar horário</b></button>`}</div>
     ${itens.length ? `<h2>Matéria dada: ${n} de ${itens.length}</h2><div class="barra"><i style="width:${100 * n / itens.length}%"></i></div>
     <div class="cartao">${PROGRAMA[a.programa].map((t, i) => { const it = t.grupos.flatMap(g => g.itens);
-      return `<details data-d="${i}" ${vista.abertos?.has(String(i)) ? 'open' : ''}><summary>${esc(t.nome)} <span class="suave">${it.filter(x => x.id in dada).length}/${it.length}</span></summary><div>${t.grupos.map(g => `<h3>${esc(g.nome)}</h3>${g.itens.map(x =>
+      return `<details data-d="${i}" ${vista.abertos.has(String(i)) ? 'open' : ''}><summary>${esc(t.nome)} <span class="suave">${it.filter(x => x.id in dada).length}/${it.length}</span></summary><div>${t.grupos.map(g => `<h3>${esc(g.nome)}</h3>${g.itens.map(x =>
         `<label class="visto"><input type="checkbox" data-a="tema" data-id="${x.id}" data-aluna="${a.id}" ${x.id in dada ? 'checked' : ''} ${dada[x.id] ? 'disabled' : ''}><span>${esc(x.nome)}${dada[x.id] ? ` <span class="suave">(aula de ${dataCurta(dada[x.id])})</span>` : ''}</span></label>`).join('')}`).join('')}</div></details>`; }).join('')}</div>` : ''}
     <h2>Aulas</h2>${aulas.length ? listaAulas(aulas, true) : '<div class="cartao pad suave">Ainda sem aulas registadas.</div>'}
     ${pags.length ? `<h2>Pagamentos</h2><div class="cartao">${pags.map(linhaPag).join('')}</div>` : ''}`;
@@ -234,7 +260,7 @@ function erroNoCampo(form, nome, texto) {
   c.addEventListener('input', () => { c.removeAttribute('aria-invalid'); c.removeAttribute('aria-describedby'); form.querySelector('#erro-campo')?.remove(); }, { once: true });
 }
 
-function abrir(titulo, corpo, aoGuardar, { apagar, botao = 'Guardar', rascunho, depois } = {}) {
+function abrir(titulo, corpo, aoGuardar, { apagar, botao = 'Guardar', rascunho, depois, feito } = {}) {
   const f = $('#folha');
   esconderAviso(); largarRascunho();
   f.innerHTML = `<form novalidate><h1 id="titulo-folha">${esc(titulo)}</h1>${corpo}
@@ -257,11 +283,12 @@ function abrir(titulo, corpo, aoGuardar, { apagar, botao = 'Guardar', rascunho, 
     if (aGuardar) return;
     aGuardar = true;
     try {
+      const antes = feito && JSON.stringify(e);
       const erro = await aoGuardar(new FormData(form), form);
       $('#erro').textContent = '';
       if (Array.isArray(erro)) return erroNoCampo(form, ...erro);
       if (erro) { $('#erro').textContent = erro; return; }
-      if (guardar()) { largarRascunho(); f.close(); avisar('Guardado.'); desenhar(); depois?.(); } else desenhar();
+      if (guardar()) { largarRascunho(); f.close(); feito ? avisar(feito(), [botaoAnular(antes)]) : avisar('Guardado.'); desenhar(); depois?.(); } else desenhar();
     } finally { aGuardar = false; }
   };
   if (apagar) $('#apagar').onclick = async () => {
@@ -282,10 +309,11 @@ async function retomar() {
   const [id, id2] = r.args || [], existe = {
     aula: () => (id ? encontrarAula(id) : ativas().length), aluna: () => !id || aluna(id),
     horario: () => aluna(id) && (!id2 || aluna(id).horario.some(h => h.id === id2)),
+    ferias: () => ativas().length, teste: () => aluna(id) && (!id2 || aluna(id).testes.some(t => t.id === id2)),
     pagamento: () => (id ? e.pagamentos.some(p => p.id === id) : e.alunas.length && (!id2 || aluna(id2))),
   }[r.tipo];
   if (!existe?.() || !Array.isArray(r.dados)) return largarRascunho();
-  ({ aula: () => formAula(id), aluna: () => formAluna(aluna(id)), horario: () => formHorario(aluna(id), id2), pagamento: () => formPagamento(id, id2) })[r.tipo]();
+  ({ aula: () => formAula(id), aluna: () => formAluna(aluna(id)), horario: () => formHorario(aluna(id), id2), pagamento: () => formPagamento(id, id2), ferias: formFerias, teste: () => formTeste(aluna(id), id2) })[r.tipo]();
   await null; // deixa registar o estado inicial antes de repor o texto
   const form = $('#folha form'), valor = n => r.dados.find(d => d[0] === n)?.[1], al = form.elements.aluna;
   // A aluna vem primeiro, porque muda a lista de matéria.
@@ -316,7 +344,7 @@ function formAluna(a) {
     if (preco === null) return ['preco', 'Escreve um preço, como 15 ou 12,50.'];
     const novo = { nome, preco, programa: f.get('programa'), notas: f.get('notas').trim() };
     if (a) Object.assign(a, novo);
-    else { a = { id: D.novoId(), ...novo, arquivada: false, temas: [], horario: [] }; e.alunas.push(a); vista = { ...vista, nome: 'alunas', aluna: a.id, abertos: new Set() }; }
+    else { a = { id: D.novoId(), ...novo, arquivada: false, temas: [], testes: [], horario: [] }; e.alunas.push(a); vista = { ...vista, nome: 'alunas', aluna: a.id, abertos: new Set() }; }
   }, { rascunho: { tipo: 'aluna', args: [id] }, depois: id ? null : () => formHorario(a), apagar: a && (a.arquivada
     ? { texto: 'Voltar a ativar', feito: 'Aluna ativa.', pergunta: `Reativar ${a.nome}? É preciso voltar a pôr o horário.`, fazer: () => { a.arquivada = false; } }
     : { texto: 'Arquivar', feito: 'Aluna arquivada.', pergunta: `Arquivar ${a.nome}? O horário semanal termina hoje. O histórico e os pagamentos ficam guardados.`, fazer: () => { a.arquivada = true; a.horario.forEach(terminar); } }) });
@@ -339,6 +367,60 @@ function formHorario(a, id) {
     h ? D.mudarHorario(e, a, h, novo) : a.horario.push({ id: D.novoId(), ...novo, ate: null });
   }, { rascunho: { tipo: 'horario', args: [a.id, id] }, apagar: h && { texto: 'Terminar horário', feito: 'Horário terminado.',
     pergunta: `Terminar o horário de ${DIAS[h.dia]} às ${h.hora}? As aulas a partir de hoje saem da agenda; as anteriores ficam.`, fazer: () => terminar(h) } });
+}
+
+function formTeste(a, id) {
+  const t = a.testes.find(x => x.id === id);
+  abrir(t ? 'Editar teste' : `Teste de ${a.nome}`, campo('Data', `<input type="date" name="data" value="${t?.data || ''}">`)
+    + campo('Matéria', `<input name="nome" autocomplete="off" placeholder="Por exemplo, complexos" value="${esc(t?.nome || '')}">`),
+  f => {
+    if (!f.get('data')) return ['data', 'Preenche a data do teste.'];
+    const novo = { data: f.get('data'), nome: f.get('nome').trim() };
+    t ? Object.assign(t, novo) : a.testes.push({ id: D.novoId(), ...novo });
+  }, { rascunho: { tipo: 'teste', args: [a.id, id] }, apagar: t && { texto: 'Apagar teste', feito: 'Teste apagado.',
+    pergunta: 'Apagar este teste?', fazer: () => { a.testes = a.testes.filter(x => x !== t); } } });
+}
+
+function formFerias() {
+  let n = 0;
+  const contar = t => (t === 1 ? '1 aula' : `${t} aulas`);
+  const form = abrir('Férias', '<p class="suave">Cancela as aulas marcadas entre duas datas. As já dadas e as faltas não mudam.</p>'
+    + campo('Quem', escolha('aluna', [['', 'Todas as alunas'], ...ativas().map(a => [a.id, a.nome])], ''))
+    + `<div class="dois">${campo('Primeiro dia', `<input type="date" name="de" value="${hoje()}">`)}${campo('Último dia', '<input type="date" name="ate">')}</div><p id="contagem" role="status"></p>`,
+  f => {
+    const de = f.get('de'), ate = f.get('ate');
+    if (!de) return ['de', 'Preenche a data.'];
+    if (!ate) return ['ate', 'Preenche a data.'];
+    if (ate < de) return ['ate', 'Tem de ser depois do primeiro dia.'];
+    if (ate > D.maisDias(de, 366)) return ['ate', 'No máximo, um ano.'];
+    const l = D.aulasDeFerias(e, de, ate, f.get('aluna'));
+    n = l.length;
+    if (!n) return 'Não há aulas marcadas nessas datas.';
+    D.cancelar(e, l);
+  }, { rascunho: { tipo: 'ferias', args: [] }, botao: 'Cancelar aulas', feito: () => (n === 1 ? '1 aula cancelada.' : `${n} aulas canceladas.`) });
+  form.addEventListener('input', () => {
+    const { de, ate, aluna: al } = form.elements, valido = de.value && ate.value && ate.value >= de.value && ate.value <= D.maisDias(de.value, 366);
+    const l = valido ? D.aulasDeFerias(e, de.value, ate.value, al.value) : [], q = new Set(l.map(a => a.alunaId)).size;
+    $('#contagem').textContent = !valido ? '' : !l.length ? 'Não há aulas marcadas nessas datas.' : `Vai cancelar ${contar(l.length)}${al.value ? '' : q === 1 ? ' de 1 aluna' : ` de ${q} alunas`}.`;
+  });
+}
+
+// Mensagem com as aulas por pagar, para rever e enviar pelo WhatsApp ou por outra aplicação.
+function formResumo(a) {
+  const l = D.aulasPorPagar(e, a.id), divida = -D.saldo(e, a.id), pago = D.soma(l) - divida;
+  const dia = s => D.deIso(s).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' });
+  const texto = [`Olá! ${l.length === 1 ? 'Segue a aula' : 'Seguem as aulas'} por pagar de ${a.nome}:`, '', ...l.map(x => `- ${dia(x.data)}, ${x.dur} min${x.estado === 'falta' ? ' (falta)' : ''}: ${D.euros(x.valor)}`),
+    ...(pago > 0 ? [`- Já pago: ${D.euros(pago)}`] : []), '', `Total: ${D.euros(divida)}`].join('\n');
+  const form = abrir('Resumo para enviar', campo('Mensagem', `<textarea name="texto" style="min-height:${Math.min(320, 150 + 24 * l.length)}px">${esc(texto)}</textarea>`)
+    + '<p class="suave">Podes mudar o texto. A aplicação não envia nada sozinha.</p>', () => {}, { botao: navigator.share ? 'Enviar' : 'Copiar' });
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const text = form.elements.texto.value;
+    try {
+      if (navigator.share) await navigator.share({ text }); else await navigator.clipboard.writeText(text);
+      fecharFolha(); if (!navigator.share) avisar('Mensagem copiada.');
+    } catch (x) { if (x.name !== 'AbortError') $('#erro').textContent = 'Não foi possível enviar. Seleciona o texto e copia-o.'; }
+  };
 }
 
 function encontrarAula(chave) {
@@ -511,6 +593,8 @@ const acoes = {
     vista.dia = !n || novo.slice(0, 7) === hoje().slice(0, 7) ? hoje() : novo; desenhar();
   },
   mes: b => { const d = D.deIso(vista.mes + '-01'); vista.mes = D.iso(new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.v), 1)).slice(0, 7); desenhar(); },
+  irMes: b => { vista.mes = b.dataset.v; desenhar(); },
+  ferias: formFerias, resumo: b => formResumo(aluna(b.dataset.aluna)), teste: b => formTeste(aluna(b.dataset.aluna), b.dataset.id),
   editarAluna: b => formAluna(aluna(b.dataset.id)),
   porHorario: b => formHorario(aluna(b.dataset.aluna), b.dataset.id),
   // Um toque regista a aula como dada, com o valor habitual. O sumário fica à distância de outro toque.
@@ -541,7 +625,7 @@ const acoes = {
  importar: () => $('#ficheiro').click(), fechar: fecharFolha,
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a](b); });
-document.addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.d && vista.abertos) d.open ? vista.abertos.add(d.dataset.d) : vista.abertos.delete(d.dataset.d); }, true);
+document.addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.d) d.open ? vista.abertos.add(d.dataset.d) : vista.abertos.delete(d.dataset.d); }, true);
 // Ao voltar à aplicação noutro dia ou hora, o ecrã atualiza-se.
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (!$('#folha').open) desenhar(); G.agendar(); registo?.update().catch(() => {}); recarregar(); });
 

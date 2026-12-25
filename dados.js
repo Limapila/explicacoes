@@ -56,14 +56,34 @@ export const saldo = (e, id) => soma(e.pagamentos.filter(p => p.alunaId === id))
   - soma(e.aulas.filter(a => a.alunaId === id && cobrada(a)));
 
 // Aulas ainda por pagar, contando que os pagamentos cobrem primeiro as mais antigas.
-export function porPagar(e, id) {
-  let falta = -saldo(e, id), n = 0, desde = null;
+export function aulasPorPagar(e, id) {
+  let falta = -saldo(e, id);
+  const lista = [];
   for (const a of e.aulas.filter(a => a.alunaId === id && cobrada(a) && a.valor > 0).sort((x, y) => (y.data + y.hora).localeCompare(x.data + x.hora))) {
     if (falta <= 0) break;
-    falta -= a.valor; n++; desde = a.data;
+    falta -= a.valor; lista.unshift(a);
   }
-  return { n, desde };
+  return lista; // da mais antiga para a mais recente; a primeira pode já estar paga em parte
 }
+export const porPagar = (e, id) => { const l = aulasPorPagar(e, id); return { n: l.length, desde: l[0]?.data ?? null }; };
+
+// Férias: aulas ainda marcadas entre duas datas, de uma aluna ou de todas (id vazio).
+export const aulasDeFerias = (e, de, ate, id) => aulasEntre(e, de, ate).filter(a => a.estado === 'marcada' && (!id || a.alunaId === id));
+export function cancelar(e, aulas) {
+  for (const { chave, ...a } of aulas) {
+    const gravada = a.id && e.aulas.find(x => x.id === a.id);
+    if (gravada) gravada.estado = 'cancelada'; else e.aulas.push({ ...a, id: novoId(), estado: 'cancelada' });
+  }
+}
+
+// Ano letivo (setembro a agosto) a que pertence um mês 'AAAA-MM'.
+export function anoLetivo(mes) {
+  const [a, m] = mes.split('-').map(Number), inicio = m >= 9 ? a : a - 1;
+  return { nome: `${inicio}/${dois((inicio + 1) % 100)}`, meses: Array.from({ length: 12 }, (_, i) => iso(new Date(inicio, 8 + i, 1)).slice(0, 7)) };
+}
+
+export const testesEntre = (e, de, ate) => e.alunas.filter(a => !a.arquivada).flatMap(a => a.testes.filter(t => t.data >= de && t.data <= ate).map(t => ({ ...t, alunaId: a.id })))
+  .sort((x, y) => x.data.localeCompare(y.data));
 
 // Muda um horário semanal a partir de novo.desde. As aulas anteriores ficam no horário antigo.
 // As já registadas ou desmarcadas dessa data em diante passam para o novo, para não aparecerem outra vez.
@@ -117,6 +137,7 @@ export function lerCopia(texto) {
   const e = VAZIO();
   e.alunas = o.alunas.map(a => ({ id: id(a.id), nome: txt(a.nome), programa: ['10', '11', '12', 'sec'].includes(a.programa) ? a.programa : '',
     preco: int(a.preco, 0, 1e8), notas: txt(a.notas), arquivada: a.arquivada === true, temas: temas(a.temas),
+    testes: (Array.isArray(a.testes) ? a.testes : []).map(t => ({ id: id(t.id), data: data(t.data), nome: txt(t.nome) })), // não existia até à versão 6
     horario: (a.horario || []).map(h => ({ id: id(h.id), dia: int(h.dia, 0, 6), hora: hora(h.hora), dur: int(h.dur, 5, 600),
       desde: data(h.desde), ate: h.ate ? data(h.ate) : null })) }));
   const existe = new Set(e.alunas.map(a => a.id));
