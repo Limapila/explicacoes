@@ -64,6 +64,19 @@ export function materiaDada(e, aluna) {
   return m;
 }
 
+// Aulas a mostrar no Google Calendar: dos últimos 30 dias às próximas 8 semanas, sem as canceladas.
+// A chave de uma aula semanal não muda quando a aula é registada ou remarcada.
+export function eventosGoogle(e, hoje) {
+  const de = maisDias(hoje, -30), ate = maisDias(hoje, 56);
+  const instante = (d, min) => { const x = deIso(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate(), 0, min).getTime(); };
+  const nome = new Map(e.alunas.map(a => [a.id, a.nome]));
+  return { versao: 1, de: instante(de, 0), ate: instante(maisDias(ate, 1), 0),
+    aulas: aulasEntre(e, de, ate).filter(a => a.estado !== 'cancelada').map(a => ({
+      chave: a.horarioId ? `h:${a.horarioId}:${a.horarioData}` : `a:${a.id}`,
+      titulo: `Explicação: ${nome.get(a.alunaId)}${a.estado === 'falta' ? ' (faltou)' : ''}`,
+      inicio: instante(a.data, minutos(a.hora)), fim: instante(a.data, minutos(a.hora) + a.dur) })) };
+}
+
 // Valida e reconstrói uma cópia de segurança. Lança erro se algo não estiver certo.
 export function lerCopia(texto) {
   const o = JSON.parse(texto);

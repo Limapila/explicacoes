@@ -1,6 +1,6 @@
 // Permite abrir a aplicação sem internet: tenta a rede e, se falhar ou demorar, usa a cópia guardada.
-const CACHE = 'explicacoes-v3';
-const FICHEIROS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'programa.js',
+const CACHE = 'explicacoes-v4';
+const FICHEIROS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'google.js', 'programa.js',
   'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 
 self.addEventListener('install', e => {

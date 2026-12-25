@@ -1,6 +1,7 @@
 // Interface da aplicação. As regras de cálculo estão em dados.js.
 import { PROGRAMA } from './programa.js';
 import * as D from './dados.js';
+import * as G from './google.js';
 
 // 'sec' junta os três anos. Os tópicos têm os mesmos id, por isso mudar de programa não perde a matéria dada.
 PROGRAMA.sec = ['10', '11', '12'].flatMap(ano => PROGRAMA[ano].map(t => ({ ...t, nome: `${ano}.º · ${t.nome}` })));
@@ -28,7 +29,7 @@ try {
 }
 function guardar() {
   if (bloqueado) return avisar('Dados ilegíveis: repõe uma cópia primeiro.');
-  try { localStorage.setItem(CHAVE, JSON.stringify(e)); return true; }
+  try { localStorage.setItem(CHAVE, JSON.stringify(e)); G.agendar(); return true; }
   catch { avisar('Não foi possível guardar. Faz já uma cópia de segurança.'); }
 }
 const aluna = id => e.alunas.find(a => a.id === id);
@@ -76,15 +77,16 @@ const ecras = {
     const divida = e.alunas.reduce((s, a) => s + Math.max(0, -D.saldo(e, a.id)), 0);
     const velha = e.alunas.length && (!e.ultimaCopia || e.ultimaCopia < D.maisDias(h, -14));
     const prox = D.aulasEntre(e, D.maisDias(h, 1), D.maisDias(h, 7)).filter(a => a.estado === 'marcada').slice(0, 3);
-    return `<div class="topo"><div><h1>Hoje</h1><span class="suave">${diaLongo(h)}</span></div><button class="b" data-a="copia">Cópia</button></div>
-    ${bloqueado ? '<div class="nota">Os dados guardados não puderam ser lidos. Não foram apagados. Em "Cópia", repõe uma cópia de segurança.</div>' : ''}
+    return `<div class="topo"><div><h1>Hoje</h1><span class="suave">${diaLongo(h)}</span></div><button class="b" data-a="definicoes">Definições</button></div>
+    ${bloqueado ? '<div class="nota">Os dados guardados não puderam ser lidos. Não foram apagados. Em "Definições", repõe uma cópia de segurança.</div>' : ''}
     ${!e.alunas.length ? `<div class="cartao pad"><p>Começa por criar uma aluna, com o preço por hora e o horário semanal.</p><button class="b p larga" data-a="editarAluna">Criar aluna</button></div>`
       : `${dia.length ? listaAulas(dia) : '<div class="cartao pad suave">Sem aulas hoje.</div>'}
       <button class="b p larga" data-a="aula">Marcar aula</button>
       ${conf.length ? `<h2>Por confirmar (${conf.length})</h2>${listaAulas(conf, true)}` : ''}
       ${prox.length ? `<h2>A seguir</h2>${listaAulas(prox, true)}` : ''}
       ${divida ? `<h2>Pagamentos</h2><div class="cartao"><button class="linha" data-a="ir" data-v="pagamentos"><span class="meio">Total por receber</span><span class="valor mau">${D.euros(divida)}</span></button></div>` : ''}`}
-    ${velha ? `<div class="nota">${e.ultimaCopia ? 'A última cópia de segurança tem mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança.'} Toca em "Cópia".</div>` : ''}`;
+    ${velha ? `<div class="nota">${e.ultimaCopia ? 'A última cópia de segurança tem mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança.'} Vai a "Definições".</div>` : ''}
+    ${G.google.erro ? `<div class="nota"><b>Google Calendar</b><p>${esc(G.google.erro)}</p></div>` : ''}`;
   },
   horario() {
     const cimo = `<div class="topo"><h1>Horário</h1>${ativas().length ? '<button class="b p" data-a="aula">Marcar</button>' : ''}</div>
@@ -312,14 +314,24 @@ function formPagamento(id, deAluna) {
   }
 }
 
-// ---------- Cópia de segurança ----------
-function formCopia() {
-  abrir('Cópia de segurança', `<p>Os dados estão só neste aparelho. Guarda uma cópia nos Ficheiros ou no iCloud de vez em quando.</p>
+// ---------- Definições: Google Calendar e cópia de segurança ----------
+function estadoGoogle() {
+  const g = G.google;
+  if (g.emCurso) return 'A enviar as aulas. A primeira vez pode demorar um ou dois minutos.';
+  if (g.erro) return `<span class="mau">${esc(g.erro)}</span>`;
+  return g.ultima ? 'Atualizado em ' + new Date(g.ultima).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Ainda não foi enviado nada.';
+}
+function formDefinicoes() {
+  abrir('Definições', `<h2>Google Calendar</h2>${G.google.url
+    ? `<p class="suave" id="estado-google" role="status">${estadoGoogle()}</p><button type="button" class="b larga" data-a="enviarGoogle">Atualizar agora</button><button type="button" class="b m larga" data-a="desligarGoogle">Desligar</button>`
+    : `<p>Cola aqui o endereço do teu script do Google. As aulas passam a aparecer no calendário "Explicações".</p>${campo('Endereço do script', '<input name="url" type="url" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/...">')}<button type="button" class="b p larga" data-a="ligarGoogle">Ligar</button>`}
+    <h2>Cópia de segurança</h2><p>Os dados estão só neste aparelho. Guarda uma cópia nos Ficheiros ou no iCloud de vez em quando.</p>
     <p class="suave">${e.ultimaCopia ? 'Última cópia: ' + dataCurta(e.ultimaCopia) : 'Ainda não fizeste nenhuma cópia.'}</p>
     <button type="button" class="b p larga" data-a="exportar">Guardar cópia</button>
     <button type="button" class="b larga" data-a="importar">Repor uma cópia</button>
     <p class="suave">A cópia não está cifrada: tem nomes, notas e pagamentos.</p>`, () => {});
   $('#folha .acoes .p').remove();
+  $('#folha form').onsubmit = ev => ev.preventDefault();
 }
 async function exportar() {
   const bruto = bloqueado ? localStorage.getItem(CHAVE) : JSON.stringify({ ...e, ultimaCopia: hoje() }, null, 1);
@@ -373,13 +385,24 @@ const acoes = {
   aula: b => b.dataset.id || ativas().length ? formAula(b.dataset.id) : avisar('Cria primeiro uma aluna.'),
   pagamento: b => formPagamento(b.dataset.id, b.dataset.aluna),
   tema: b => { const a = aluna(b.dataset.aluna), t = b.dataset.id; a.temas = b.checked ? [...a.temas, t] : a.temas.filter(x => x !== t); guardar(); desenhar(); },
-  copia: formCopia, exportar, importar: () => $('#ficheiro').click(), fechar: () => $('#folha').close(),
+  definicoes: formDefinicoes, exportar,
+  ligarGoogle: () => {
+    const url = $('#folha [name=url]').value.trim();
+    if (!G.enderecoValido(url)) { $('#erro').textContent = 'O endereço tem de começar por https://script.google.com/ e acabar em /exec.'; return; }
+    G.ligar(url); formDefinicoes();
+    if (e.alunas.length) G.sincronizar(true); else avisar('Ligado. As aulas são enviadas quando criares a primeira aluna.');
+  },
+  enviarGoogle: () => G.sincronizar(true),
+  desligarGoogle: async () => { if (await perguntar('Desligar do Google Calendar? As aulas que já lá estão ficam, mas deixam de se atualizar.', 'Desligar')) { G.desligar(); formDefinicoes(); desenhar(); } },
+ importar: () => $('#ficheiro').click(), fechar: () => $('#folha').close(),
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a](b); });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.d && vista.abertos) d.open ? vista.abertos.add(d.dataset.d) : vista.abertos.delete(d.dataset.d); }, true);
 // Ao voltar à aplicação noutro dia ou hora, o ecrã atualiza-se.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#folha').open) desenhar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (!$('#folha').open) desenhar(); G.agendar(); });
 
+G.iniciar(() => bloqueado ? null : e, () => { const x = $('#estado-google'); if (x) x.innerHTML = estadoGoogle(); else if (!$('#folha').open && vista.nome === 'hoje') desenhar(); });
 desenhar();
+G.agendar();
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
