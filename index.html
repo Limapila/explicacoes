@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Explicações">
+<meta name="theme-color" content="#f3f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11181d" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>Explicações</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="ecra"></main>
+<nav id="separadores" aria-label="Separadores">
+  <button data-a="ir" data-v="hoje"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>Hoje</button>
+  <button data-a="ir" data-v="horario"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Horário</button>
+  <button data-a="ir" data-v="alunas"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20c1-4 4-5 8-5s7 1 8 5"/></svg>Alunas</button>
+  <button data-a="ir" data-v="pagamentos"><svg viewBox="0 0 24 24"><path d="M17 6.500A6.500 6.500 0 1 0 17 17.500M4 10.500h9M4 13.500h9"/></svg>Pagamentos</button>
+</nav>
+<dialog id="folha"></dialog>
+<dialog id="pergunta"></dialog>
+<div id="aviso" role="status"></div>
+<input id="ficheiro" type="file" accept=".json,application/json" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

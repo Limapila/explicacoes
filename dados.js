@@ -1,0 +1,87 @@
+// Regras da aplicação, sem interface: datas, horário, valores e cópia de segurança.
+// Valores em cêntimos (inteiros), datas em 'AAAA-MM-DD' e horas em 'HH:MM', sempre na hora local.
+export const VAZIO = () => ({ versao: 1, alunas: [], aulas: [], pagamentos: [], ultimaCopia: null });
+export const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+const dois = n => String(n).padStart(2, '0');
+export const iso = d => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+export const deIso = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+export const maisDias = (s, n) => { const d = deIso(s); return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+export const segunda = s => maisDias(s, -((deIso(s).getDay() + 6) % 7));
+export const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+
+// '12,50' → 1250. Devolve null se o texto não for um valor válido.
+export function lerEuros(t) {
+  const s = String(t).trim().replace(/\s|€/g, '').replace(',', '.');
+  return /^\d{1,6}(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 100) : null;
+}
+export const euros = c => (c / 100).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+export const precoAula = (aluna, dur) => Math.round(aluna.preco * dur / 60);
+
+// Aulas entre duas datas: as gravadas mais as repetições semanais ainda sem registo.
+export function aulasEntre(e, de, ate) {
+  const saida = e.aulas.filter(a => a.data >= de && a.data <= ate).map(a => ({ ...a, chave: a.id }));
+  const gravadas = new Set(e.aulas.filter(a => a.horarioId).map(a => a.horarioId + a.horarioData));
+  for (const al of e.alunas) for (const h of al.horario) {
+    let d = de > h.desde ? de : h.desde;
+    d = maisDias(d, (h.dia - deIso(d).getDay() + 7) % 7);
+    const fim = h.ate && h.ate < ate ? h.ate : ate;
+    for (; d <= fim; d = maisDias(d, 7)) {
+      if (gravadas.has(h.id + d)) continue;
+      saida.push({ chave: `v:${h.id}:${d}`, id: null, alunaId: al.id, data: d, hora: h.hora, dur: h.dur,
+        estado: 'marcada', cobrar: false, valor: precoAula(al, h.dur), temas: [], sumario: '', tpc: '',
+        horarioId: h.id, horarioData: d });
+    }
+  }
+  return saida.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+}
+
+export const passou = (a, agora) => {
+  const h = iso(agora);
+  return a.data < h || (a.data === h && minutos(a.hora) + a.dur <= agora.getHours() * 60 + agora.getMinutes());
+};
+export const porConfirmar = (e, agora) =>
+  aulasEntre(e, maisDias(iso(agora), -180), iso(agora)).filter(a => a.estado === 'marcada' && passou(a, agora));
+
+export const cobrada = a => a.estado === 'dada' || (a.estado === 'falta' && a.cobrar);
+export const soma = l => l.reduce((s, x) => s + x.valor, 0);
+// Saldo positivo: há crédito. Negativo: está em dívida.
+export const saldo = (e, id) => soma(e.pagamentos.filter(p => p.alunaId === id))
+  - soma(e.aulas.filter(a => a.alunaId === id && cobrada(a)));
+
+// Matéria dada: { idDoTema: data da primeira aula, ou '' se foi marcada à mão }.
+export function materiaDada(e, aluna) {
+  const m = {};
+  for (const t of aluna.temas) m[t] = '';
+  for (const a of e.aulas.filter(a => a.alunaId === aluna.id && a.estado === 'dada').sort((x, y) => y.data.localeCompare(x.data)))
+    for (const t of a.temas) m[t] = a.data;
+  return m;
+}
+
+// Valida e reconstrói uma cópia de segurança. Lança erro se algo não estiver certo.
+export function lerCopia(texto) {
+  const o = JSON.parse(texto);
+  const ok = (c, m) => { if (!c) throw new Error(m); };
+  const txt = v => typeof v === 'string' ? v : '';
+  const id = v => { ok(typeof v === 'string' && /^[\w-]{1,80}$/.test(v), 'identificador inválido'); return v; };
+  const data = v => { ok(/^\d{4}-\d\d-\d\d$/.test(v) && iso(deIso(v)) === v, 'data inválida'); return v; };
+  const hora = v => { ok(/^([01]\d|2[0-3]):[0-5]\d$/.test(v), 'hora inválida'); return v; };
+  const int = (v, min, max) => { ok(Number.isInteger(v) && v >= min && v <= max, 'número inválido'); return v; };
+  const temas = v => (Array.isArray(v) ? v : []).map(id);
+  ok(o && o.versao === 1 && [o.alunas, o.aulas, o.pagamentos].every(Array.isArray), 'não é uma cópia desta aplicação');
+  const e = VAZIO();
+  e.alunas = o.alunas.map(a => ({ id: id(a.id), nome: txt(a.nome), programa: ['10', '11', '12'].includes(a.programa) ? a.programa : '',
+    preco: int(a.preco, 0, 1e8), notas: txt(a.notas), arquivada: a.arquivada === true, temas: temas(a.temas),
+    horario: (a.horario || []).map(h => ({ id: id(h.id), dia: int(h.dia, 0, 6), hora: hora(h.hora), dur: int(h.dur, 5, 600),
+      desde: data(h.desde), ate: h.ate ? data(h.ate) : null })) }));
+  const existe = new Set(e.alunas.map(a => a.id));
+  const aluna = v => { ok(existe.has(v), 'registo sem aluna'); return v; };
+  e.aulas = o.aulas.map(a => { ok(['marcada', 'dada', 'falta', 'cancelada'].includes(a.estado), 'estado inválido');
+    return { id: id(a.id), alunaId: aluna(a.alunaId), data: data(a.data), hora: hora(a.hora), dur: int(a.dur, 5, 600), estado: a.estado,
+      cobrar: a.cobrar === true, valor: int(a.valor, 0, 1e8), temas: temas(a.temas), sumario: txt(a.sumario), tpc: txt(a.tpc),
+      horarioId: a.horarioId ? id(a.horarioId) : null, horarioData: a.horarioData ? data(a.horarioData) : null }; });
+  e.pagamentos = o.pagamentos.map(p => ({ id: id(p.id), alunaId: aluna(p.alunaId), data: data(p.data), valor: int(p.valor, 1, 1e8),
+    metodo: txt(p.metodo), aulaId: p.aulaId ? id(p.aulaId) : null }));
+  e.ultimaCopia = o.ultimaCopia ? data(o.ultimaCopia) : null;
+  return e;
+}
