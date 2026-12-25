@@ -1,5 +1,5 @@
 // Permite abrir a aplicação sem internet: tenta a rede e, se falhar ou demorar, usa a cópia guardada.
-const CACHE = 'explicacoes-v2';
+const CACHE = 'explicacoes-v3';
 const FICHEIROS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'programa.js',
   'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 

@@ -8,6 +8,12 @@ export const iso = d => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.g
 export const deIso = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
 export const maisDias = (s, n) => { const d = deIso(s); return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
 export const segunda = s => maisDias(s, -((deIso(s).getDay() + 6) % 7));
+// Dias da grelha de um mês 'AAAA-MM': semanas completas, de segunda a domingo.
+export function grelhaMes(mes) {
+  const dias = [];
+  for (let d = segunda(mes + '-01'); d.slice(0, 7) <= mes || dias.length % 7; d = maisDias(d, 1)) dias.push(d);
+  return dias;
+}
 export const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 
 // '12,50' → 1250. Devolve null se o texto não for um valor válido.

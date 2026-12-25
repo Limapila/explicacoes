@@ -16,7 +16,8 @@ const dataCurta = s => D.deIso(s).toLocaleDateString('pt-PT', { day: 'numeric', 
 const diaLongo = s => D.deIso(s).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
 
 let e = D.VAZIO(), bloqueado = false;
-let vista = { nome: 'hoje', semana: D.segunda(hoje()), mes: hoje().slice(0, 7), aluna: null };
+let vista = { nome: 'hoje', semana: D.segunda(hoje()), mes: hoje().slice(0, 7), aluna: null,
+  modo: localStorage.getItem('explicacoes-vista') === 'semana' ? 'semana' : 'mes', dia: hoje() };
 
 // ---------- Guardar e carregar ----------
 try {
@@ -86,8 +87,11 @@ const ecras = {
     ${velha ? `<div class="nota">${e.ultimaCopia ? 'A última cópia de segurança tem mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança.'} Toca em "Cópia".</div>` : ''}`;
   },
   horario() {
+    const cimo = `<div class="topo"><h1>Horário</h1>${ativas().length ? '<button class="b p" data-a="aula">Marcar</button>' : ''}</div>
+      <div class="modos">${[['mes', 'Mês'], ['semana', 'Semana']].map(([k, t]) => `<button data-a="modo" data-v="${k}" aria-pressed="${vista.modo === k}">${t}</button>`).join('')}</div>`;
+    if (vista.modo === 'mes') return cimo + horarioMes();
     const s = vista.semana, fim = D.maisDias(s, 6), todas = D.aulasEntre(e, s, fim);
-    let r = `<div class="topo"><h1>Horário</h1>${ativas().length ? '<button class="b p" data-a="aula">Marcar</button>' : ''}</div>
+    let r = `${cimo}
       <div class="topo"><button class="b" data-a="semana" data-v="-7" aria-label="Semana anterior">‹</button>
       <button class="b" data-a="semana" data-v="0">${dataCurta(s)} a ${dataCurta(fim)}</button><button class="b" data-a="semana" data-v="7" aria-label="Semana seguinte">›</button></div>`;
     for (let i = 0; i < 7; i++) {
@@ -119,6 +123,27 @@ const ecras = {
       ${pags.length ? `<h2>Pagamentos do mês</h2><div class="cartao">${pags.map(linhaPag).join('')}</div>` : ''}`;
   },
 };
+
+// Vista mensal: grelha com as aulas de cada dia e, por baixo, a lista do dia escolhido.
+const CORES = ['#1f5b7e', '#8a3f7a', '#2f6f45', '#9a4a1c', '#5a4aa0', '#9a2f3f', '#24686c', '#6b5a1a'];
+const corAluna = id => CORES[e.alunas.findIndex(a => a.id === id) % CORES.length];
+function horarioMes() {
+  const mes = vista.dia.slice(0, 7), dias = D.grelhaMes(mes), porDia = {};
+  for (const a of D.aulasEntre(e, dias[0], dias.at(-1))) (porDia[a.data] ||= []).push(a);
+  const celula = d => {
+    const l = (porDia[d] || []).filter(a => a.estado !== 'cancelada'), max = l.length > 3 ? 2 : 3;
+    const classes = [d.slice(0, 7) !== mes && 'fora', d === hoje() && 'hoje', d === vista.dia && 'escolhido'].filter(Boolean).join(' ');
+    return `<button class="${classes}" data-a="dia" data-v="${d}" aria-label="${diaLongo(d)}, ${l.length === 1 ? '1 aula' : l.length + ' aulas'}" aria-pressed="${d === vista.dia}"><i>${Number(d.slice(8))}</i>
+      ${l.slice(0, max).map(a => `<span class="${a.estado}" style="--c:${corAluna(a.alunaId)}">${esc(aluna(a.alunaId).nome)}</span>`).join('')}${l.length > max ? `<em>+${l.length - max}</em>` : ''}</button>`;
+  };
+  const doDia = porDia[vista.dia] || [];
+  return `<div class="topo"><button class="b" data-a="mudarMes" data-v="-1" aria-label="Mês anterior">‹</button>
+    <button class="b" data-a="mudarMes" data-v="0" aria-label="Voltar a hoje">${D.deIso(mes + '-01').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })}</button>
+    <button class="b" data-a="mudarMes" data-v="1" aria-label="Mês seguinte">›</button></div>
+    <div class="mes"><div class="cab" aria-hidden="true">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}</div>${dias.map(celula).join('')}</div>
+    <div class="dia ${vista.dia === hoje() ? 'hoje' : ''}"><span>${diaLongo(vista.dia)}</span></div>
+    ${doDia.length ? listaAulas(doDia) : '<div class="cartao pad suave">Sem aulas neste dia.</div>'}`;
+}
 
 function ficha(a) {
   const dada = D.materiaDada(e, a), itens = itensDe(a.programa), n = itens.filter(i => i.id in dada).length;
@@ -213,7 +238,7 @@ function encontrarAula(chave) {
 }
 
 function formAula(chave) {
-  const nova = !chave, a = nova ? { id: null, alunaId: ativas()[0].id, data: vista.nome === 'horario' && vista.semana > hoje() ? vista.semana : hoje(), hora: '17:00', dur: 60, estado: 'marcada', cobrar: false, valor: D.precoAula(ativas()[0], 60), temas: [], sumario: '', tpc: '', horarioId: null, horarioData: null } : encontrarAula(chave);
+  const nova = !chave, a = nova ? { id: null, alunaId: ativas()[0].id, data: vista.nome !== 'horario' ? hoje() : vista.modo === 'mes' ? vista.dia : vista.semana > hoje() ? vista.semana : hoje(), hora: '17:00', dur: 60, estado: 'marcada', cobrar: false, valor: D.precoAula(ativas()[0], 60), temas: [], sumario: '', tpc: '', horarioId: null, horarioData: null } : encontrarAula(chave);
   if (!a) return;
   const pag = a.id && e.pagamentos.find(p => p.aulaId === a.id);
   const estado = a.estado === 'marcada' && D.passou(a, new Date()) && !nova ? 'dada' : a.estado;
@@ -320,9 +345,24 @@ $('#ficheiro').onchange = async ev => {
 
 // ---------- Toques ----------
 const acoes = {
-  ir: b => { vista.nome = b.dataset.v; vista.aluna = null; vista.semana = D.segunda(hoje()); desenhar(true); },
+  ir: b => { vista.nome = b.dataset.v; vista.aluna = null; vista.semana = D.segunda(hoje()); vista.dia = hoje(); desenhar(true); },
   verAluna: b => { vista.nome = 'alunas'; vista.aluna = b.dataset.id; vista.abertos = new Set(); desenhar(true); },
   semana: b => { const n = Number(b.dataset.v); vista.semana = n ? D.maisDias(vista.semana, n) : D.segunda(hoje()); desenhar(); },
+  modo: b => {
+    if (b.dataset.v === vista.modo) return;
+    vista.modo = b.dataset.v;
+    // Mantém o período à vista ao trocar de modo.
+    if (vista.modo === 'semana') vista.semana = D.segunda(vista.dia);
+    else vista.dia = vista.semana === D.segunda(hoje()) ? hoje() : vista.semana;
+    try { localStorage.setItem('explicacoes-vista', vista.modo); } catch { /* é só uma preferência */ }
+    desenhar();
+  },
+  dia: b => { vista.dia = b.dataset.v; desenhar(); $(`.mes [data-v="${vista.dia}"]`)?.focus({ preventScroll: true }); },
+  mudarMes: b => {
+    const n = Number(b.dataset.v), d = D.deIso(vista.dia.slice(0, 7) + '-01');
+    const novo = D.iso(new Date(d.getFullYear(), d.getMonth() + n, 1));
+    vista.dia = !n || novo.slice(0, 7) === hoje().slice(0, 7) ? hoje() : novo; desenhar();
+  },
   mes: b => { const d = D.deIso(vista.mes + '-01'); vista.mes = D.iso(new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.v), 1)).slice(0, 7); desenhar(); },
   editarAluna: b => formAluna(aluna(b.dataset.id)),
   porHorario: b => formHorario(aluna(b.dataset.aluna)),
