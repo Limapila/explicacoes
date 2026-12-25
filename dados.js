@@ -55,6 +55,32 @@ export const soma = l => l.reduce((s, x) => s + x.valor, 0);
 export const saldo = (e, id) => soma(e.pagamentos.filter(p => p.alunaId === id))
   - soma(e.aulas.filter(a => a.alunaId === id && cobrada(a)));
 
+// Aulas ainda por pagar, contando que os pagamentos cobrem primeiro as mais antigas.
+export function porPagar(e, id) {
+  let falta = -saldo(e, id), n = 0, desde = null;
+  for (const a of e.aulas.filter(a => a.alunaId === id && cobrada(a) && a.valor > 0).sort((x, y) => (y.data + y.hora).localeCompare(x.data + x.hora))) {
+    if (falta <= 0) break;
+    falta -= a.valor; n++; desde = a.data;
+  }
+  return { n, desde };
+}
+
+// Muda um horário semanal a partir de novo.desde. As aulas anteriores ficam no horário antigo.
+// As já registadas ou desmarcadas dessa data em diante passam para o novo, para não aparecerem outra vez.
+export function mudarHorario(e, aluna, h, novo) {
+  const antigo = h.id;
+  let id = antigo;
+  if (novo.desde <= h.desde) Object.assign(h, novo);
+  else {
+    id = novoId();
+    aluna.horario.push({ id, ...novo, ate: h.ate });
+    h.ate = maisDias(novo.desde, -1);
+  }
+  for (const a of e.aulas) if (a.horarioId === antigo && a.horarioData >= novo.desde) {
+    a.horarioId = id; a.horarioData = maisDias(segunda(a.horarioData), (novo.dia + 6) % 7);
+  }
+}
+
 // Matéria dada: { idDoTema: data da primeira aula, ou '' se foi marcada à mão }.
 export function materiaDada(e, aluna) {
   const m = {};

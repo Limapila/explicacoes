@@ -23,8 +23,8 @@
   <button data-a="ir" data-v="alunas"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20c1-4 4-5 8-5s7 1 8 5"/></svg>Alunas</button>
   <button data-a="ir" data-v="pagamentos"><svg viewBox="0 0 24 24"><path d="M17 6.500A6.500 6.500 0 1 0 17 17.500M4 10.500h9M4 13.500h9"/></svg>Pagamentos</button>
 </nav>
-<dialog id="folha"></dialog>
-<dialog id="pergunta"></dialog>
+<dialog id="folha" aria-labelledby="titulo-folha"></dialog>
+<dialog id="pergunta" aria-labelledby="texto-pergunta"></dialog>
 <div id="aviso" role="status"></div>
 <input id="ficheiro" type="file" accept=".json,application/json" hidden>
 <script type="module" src="app.js"></script>
